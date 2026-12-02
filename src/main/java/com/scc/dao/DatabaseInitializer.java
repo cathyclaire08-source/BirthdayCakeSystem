@@ -1,5 +1,6 @@
 
 
+
 package com.scc.dao;
 
 import java.sql.Connection;
@@ -25,9 +26,18 @@ public class DatabaseInitializer {
                     password TEXT NOT NULL,
                     roles TEXT NOT NULL,
                     contact_number TEXT NOT NULL,
-                    account_status TEXT NOT NULL DEFAULT 'PENDING'
+                    account_status TEXT NOT NULL DEFAULT 'PENDING',
+                    approved_by INTEGER,
+                    approved_at TEXT,
+                    approval_method TEXT NOT NULL DEFAULT 'NONE',
+                    FOREIGN KEY (approved_by)
+                        REFERENCES users(id)
+                        ON DELETE SET NULL
                 )
             """);
+
+            // MIGRATE EXISTING USERS TABLE
+            migrateUserApprovalColumns(connection);
 
             // CAKES TABLE
             statement.executeUpdate("""
@@ -86,9 +96,20 @@ public class DatabaseInitializer {
                 ON activity_logs(timestamp)
             """);
 
+            statement.executeUpdate("""
+                CREATE INDEX IF NOT EXISTS idx_users_approved_by
+                ON users(approved_by)
+            """);
+
+            statement.executeUpdate("""
+                CREATE INDEX IF NOT EXISTS idx_users_account_status
+                ON users(account_status)
+            """);
+
             System.out.println("Database initialized successfully.");
             System.out.println("All required tables and indexes are ready.");
             System.out.println("Activity Logs system is ready.");
+            System.out.println("User approval tracking system is ready.");
 
         } catch (SQLException e) {
 
@@ -99,6 +120,44 @@ public class DatabaseInitializer {
             throw new RuntimeException(
                     "Unable to initialize the database.", e
             );
+        }
+    }
+
+    // MIGRATE EXISTING USERS TABLE
+    private static void migrateUserApprovalColumns(
+            Connection connection
+    ) throws SQLException {
+
+        if (!hasColumn(connection, "users", "approved_by")) {
+
+            try (Statement statement = connection.createStatement()) {
+                statement.executeUpdate("""
+                    ALTER TABLE users
+                    ADD COLUMN approved_by INTEGER
+                    REFERENCES users(id)
+                    ON DELETE SET NULL
+                """);
+            }
+        }
+
+        if (!hasColumn(connection, "users", "approved_at")) {
+
+            try (Statement statement = connection.createStatement()) {
+                statement.executeUpdate("""
+                    ALTER TABLE users
+                    ADD COLUMN approved_at TEXT
+                """);
+            }
+        }
+
+        if (!hasColumn(connection, "users", "approval_method")) {
+
+            try (Statement statement = connection.createStatement()) {
+                statement.executeUpdate("""
+                    ALTER TABLE users
+                    ADD COLUMN approval_method TEXT NOT NULL DEFAULT 'NONE'
+                """);
+            }
         }
     }
 
@@ -148,6 +207,7 @@ public class DatabaseInitializer {
         connection.setAutoCommit(false);
 
         try {
+
             statement.executeUpdate(
                     "DROP TABLE IF EXISTS activity_logs_old"
             );
@@ -228,4 +288,5 @@ public class DatabaseInitializer {
         return false;
     }
 }
+
 

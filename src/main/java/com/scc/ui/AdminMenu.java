@@ -1,6 +1,8 @@
 
 
 
+
+
 package com.scc.ui;
 
 import com.scc.dao.UserDao;
@@ -32,7 +34,9 @@ public class AdminMenu {
         this.adminUsername = adminUsername;
     }
 
-    // ADMIN DASHBOARD
+    // ==========================================
+    // 1. ADMIN DASHBOARD
+    // ==========================================
     public void start() {
 
         boolean running = true;
@@ -42,6 +46,9 @@ public class AdminMenu {
             System.out.println("\n================================");
             System.out.println("        ADMIN DASHBOARD");
             System.out.println("================================");
+            System.out.println("Logged in as: " + adminUsername);
+            System.out.println("Admin ID: " + currentAdminId);
+            System.out.println("--------------------------------");
             System.out.println("1. View All Users");
             System.out.println("2. View Pending Accounts");
             System.out.println("3. Approve User Account");
@@ -54,44 +61,36 @@ public class AdminMenu {
 
             switch (choice) {
 
-                case 0 ->
-                        System.out.println("No action selected.");
+                case 1 -> viewAllUsers();
 
-                case 1 ->
-                        viewAllUsers();
+                case 2 -> viewPendingUsers();
 
-                case 2 ->
-                        viewPendingUsers();
+                case 3 -> approveUser();
 
-                case 3 ->
-                        approveUser();
+                case 4 -> updateUser();
 
-                case 4 ->
-                        updateUser();
-
-                case 5 ->
-                        auditLogMenu();
+                case 5 -> auditLogMenu();
 
                 case 6 -> {
-                    activityLogDao.logAction(
-                            currentAdminId,
-                            "LOGOUT",
-                            "User " + adminUsername
-                                    + " (ID: " + currentAdminId
-                                    + ") logged out."
+                    System.out.println(
+                            "Admin " + adminUsername + " logged out."
                     );
 
-                    System.out.println("Admin logged out.");
+                    // Authentication.java records logout.
+                    // Avoid duplicate logout entries.
                     running = false;
                 }
 
-                default ->
-                        System.out.println("Invalid option. Choose 1 to 6.");
+                default -> System.out.println(
+                        "Invalid option. Choose 1 to 6."
+                );
             }
         }
     }
 
-    // VIEW ALL USERS
+    // ==========================================
+    // 2. VIEW ALL USERS
+    // ==========================================
     private void viewAllUsers() {
 
         System.out.println("\n========== ALL USERS ==========");
@@ -99,7 +98,9 @@ public class AdminMenu {
         displayUsers(userDao.getAllUsers());
     }
 
-    // VIEW PENDING USERS
+    // ==========================================
+    // 3. VIEW PENDING USERS
+    // ==========================================
     private void viewPendingUsers() {
 
         System.out.println("\n======= PENDING ACCOUNTS =======");
@@ -107,12 +108,24 @@ public class AdminMenu {
         displayUsers(userDao.getPendingUsers());
     }
 
-    // APPROVE USER ACCOUNT
+    // ==========================================
+    // 4. APPROVE USER ACCOUNT
+    // ==========================================
     private void approveUser() {
 
         System.out.println("\n======= APPROVE ACCOUNT =======");
+        System.out.println("Approving Administrator: " + adminUsername);
+        System.out.println("Administrator ID: " + currentAdminId);
+        System.out.println("--------------------------------");
 
-        displayUsers(userDao.getPendingUsers());
+        List<User> pendingUsers = userDao.getPendingUsers();
+
+        if (pendingUsers.isEmpty()) {
+            System.out.println("No pending accounts available.");
+            return;
+        }
+
+        displayUsers(pendingUsers);
 
         int userId = readIntInput(
                 "Enter User ID to approve (0 to cancel): "
@@ -123,7 +136,40 @@ public class AdminMenu {
             return;
         }
 
-        // DAO now records the audit event in the same transaction.
+        User selectedUser = null;
+
+        for (User user : pendingUsers) {
+            if (user.id() == userId) {
+                selectedUser = user;
+                break;
+            }
+        }
+
+        if (selectedUser == null) {
+            System.out.println(
+                    "Invalid User ID or account is not pending."
+            );
+            return;
+        }
+
+        System.out.println("\n========== APPROVAL SUMMARY ==========");
+        System.out.println("Target User ID: " + selectedUser.id());
+        System.out.println("Username: " + selectedUser.username());
+        System.out.println("Full Name: " + selectedUser.fullName());
+        System.out.println("Approved By: " + adminUsername);
+        System.out.println("Administrator ID: " + currentAdminId);
+        System.out.println("Approval Method: ADMIN_APPROVAL");
+        System.out.println("======================================");
+
+        System.out.print("Confirm approval? (Y/N): ");
+
+        String confirmation = scanner.nextLine().trim();
+
+        if (!confirmation.equalsIgnoreCase("Y")) {
+            System.out.println("Approval cancelled.");
+            return;
+        }
+
         boolean success = userDao.approveUser(
                 userId,
                 currentAdminId
@@ -131,18 +177,29 @@ public class AdminMenu {
 
         if (success) {
 
-            System.out.println("Account approved successfully!");
-            System.out.println("Activity recorded in audit logs.");
+            System.out.println("\n================================");
+            System.out.println("ACCOUNT APPROVED SUCCESSFULLY!");
+            System.out.println("================================");
+            System.out.println("User ID: " + userId);
+            System.out.println("Approved By: " + adminUsername);
+            System.out.println("Admin ID: " + currentAdminId);
+            System.out.println("Approval Method: ADMIN_APPROVAL");
+            System.out.println("Approval Timestamp: Recorded by database.");
+            System.out.println("--------------------------------");
+            System.out.println("Approval recorded in Activity Logs.");
 
         } else {
 
             System.out.println(
-                    "Approval failed. Check the User ID and account status."
+                    "Approval failed. Check administrator authorization, "
+                            + "User ID, and account status."
             );
         }
     }
 
-    // UPDATE USER ROLE AND STATUS
+    // ==========================================
+    // 5. UPDATE USER ROLE AND STATUS
+    // ==========================================
     private void updateUser() {
 
         System.out.println("\n======= UPDATE USER =======");
@@ -168,7 +225,6 @@ public class AdminMenu {
         User targetUser = null;
 
         for (User user : users) {
-
             if (user.id() == targetUserId) {
                 targetUser = user;
                 break;
@@ -180,6 +236,7 @@ public class AdminMenu {
             return;
         }
 
+        // Prevent modifying the currently logged-in administrator.
         if (targetUserId == currentAdminId) {
 
             System.out.println(
@@ -190,12 +247,24 @@ public class AdminMenu {
             return;
         }
 
-        String oldRole = targetUser.role();
-        String oldStatus = targetUser.accountStatus();
+        // Additional protection for the first system administrator.
+        if ("SYSTEM_BOOTSTRAP".equalsIgnoreCase(
+                targetUser.approvalMethod())) {
 
-        System.out.println("\nSelected user: " + targetUser.username());
-        System.out.println("Current role: " + oldRole);
-        System.out.println("Current status: " + oldStatus);
+            System.out.println(
+                    "This is the original system administrator account."
+            );
+
+            System.out.println(
+                    "Its role and account status are protected."
+            );
+
+            return;
+        }
+
+        System.out.println("\nSelected User: " + targetUser.username());
+        System.out.println("Current Role: " + targetUser.role());
+        System.out.println("Current Status: " + targetUser.accountStatus());
 
         String newRole = readValidRole();
 
@@ -211,8 +280,16 @@ public class AdminMenu {
             return;
         }
 
-        System.out.println("\nNew role: " + newRole);
-        System.out.println("New status: " + newStatus);
+        System.out.println("\n========== UPDATE SUMMARY ==========");
+        System.out.println("User ID: " + targetUser.id());
+        System.out.println("Username: " + targetUser.username());
+        System.out.println("Old Role: " + targetUser.role());
+        System.out.println("New Role: " + newRole);
+        System.out.println("Old Status: " + targetUser.accountStatus());
+        System.out.println("New Status: " + newStatus);
+        System.out.println("Updated By: " + adminUsername);
+        System.out.println("Administrator ID: " + currentAdminId);
+        System.out.println("====================================");
 
         String confirmation;
 
@@ -242,7 +319,6 @@ public class AdminMenu {
             return;
         }
 
-        // DAO records the role/status change and audit entry together.
         boolean success = userDao.updateUserRoleAndStatus(
                 targetUserId,
                 newRole,
@@ -253,20 +329,25 @@ public class AdminMenu {
         if (success) {
 
             System.out.println(
-                    "User role and account status updated successfully!"
+                    "\nUser role and account status updated successfully!"
             );
 
+            System.out.println("Updated By: " + adminUsername);
+            System.out.println("Administrator ID: " + currentAdminId);
             System.out.println("Activity recorded in audit logs.");
 
         } else {
 
             System.out.println(
-                    "Update failed. Please check the database and try again."
+                    "Update failed. The DAO may have rejected the "
+                            + "requested role or status change."
             );
         }
     }
 
-    // SYSTEM AUDIT LOG MENU
+    // ==========================================
+    // 6. SYSTEM AUDIT LOG MENU
+    // ==========================================
     private void auditLogMenu() {
 
         boolean running = true;
@@ -274,7 +355,7 @@ public class AdminMenu {
         while (running) {
 
             System.out.println("\n======================================");
-            System.out.println("       SYSTEM AUDIT LOGS");
+            System.out.println("          SYSTEM AUDIT LOGS");
             System.out.println("======================================");
             System.out.println("1. View All System Logs");
             System.out.println("2. Filter Logs by User ID");
@@ -286,37 +367,38 @@ public class AdminMenu {
 
             switch (choice) {
 
-                case 1 ->
-                        viewAllAuditLogs();
+                case 1 -> viewAllAuditLogs();
 
-                case 2 ->
-                        filterLogsByUserId();
+                case 2 -> filterLogsByUserId();
 
-                case 3 ->
-                        clearHistoricalLogs();
+                case 3 -> clearHistoricalLogs();
 
-                case 4 ->
-                        running = false;
+                case 4 -> running = false;
 
-                default ->
-                        System.out.println(
-                                "Invalid option. Choose 1 to 4."
-                        );
+                default -> System.out.println(
+                        "Invalid option. Choose 1 to 4."
+                );
             }
         }
     }
 
-    // VIEW ALL AUDIT LOGS
+    // ==========================================
+    // 7. VIEW ALL AUDIT LOGS
+    // ==========================================
     private void viewAllAuditLogs() {
 
-        System.out.println("\n========== ALL SYSTEM AUDIT LOGS ==========");
+        System.out.println(
+                "\n========== ALL SYSTEM AUDIT LOGS =========="
+        );
 
         List<ActivityLog> logs = activityLogDao.getAllLogs();
 
         displayAuditLogs(logs);
     }
 
-    // FILTER AUDIT LOGS BY USER ID
+    // ==========================================
+    // 8. FILTER AUDIT LOGS BY USER ID
+    // ==========================================
     private void filterLogsByUserId() {
 
         System.out.println("\n======= FILTER AUDIT LOGS =======");
@@ -333,12 +415,16 @@ public class AdminMenu {
         List<ActivityLog> logs =
                 activityLogDao.getLogsByUserId(userId);
 
-        System.out.println("\nAudit logs for User ID: " + userId);
+        System.out.println(
+                "\nAudit logs for User ID: " + userId
+        );
 
         displayAuditLogs(logs);
     }
 
-    // CLEAR HISTORICAL AUDIT LOGS
+    // ==========================================
+    // 9. CLEAR HISTORICAL AUDIT LOGS
+    // ==========================================
     private void clearHistoricalLogs() {
 
         System.out.println("\n======= CLEAR HISTORICAL LOGS =======");
@@ -353,7 +439,8 @@ public class AdminMenu {
         System.out.println("Total logs found: " + logs.size());
 
         System.out.println(
-                "WARNING: This operation will delete all existing logs."
+                "WARNING: This operation will permanently delete "
+                        + "existing audit records."
         );
 
         System.out.print(
@@ -371,6 +458,7 @@ public class AdminMenu {
 
         if (success) {
 
+            // Record the clearing action after deleting old records.
             activityLogDao.logAction(
                     currentAdminId,
                     "AUDIT_LOGS_CLEARED",
@@ -379,7 +467,9 @@ public class AdminMenu {
                             + " historical audit log entries."
             );
 
-            System.out.println("Historical logs cleared successfully.");
+            System.out.println(
+                    "Historical logs cleared successfully."
+            );
 
             System.out.println(
                     "A new audit entry was created to record this action."
@@ -387,11 +477,15 @@ public class AdminMenu {
 
         } else {
 
-            System.out.println("Failed to clear historical logs.");
+            System.out.println(
+                    "Failed to clear historical logs."
+            );
         }
     }
 
-    // DISPLAY AUDIT LOGS
+    // ==========================================
+    // 10. DISPLAY AUDIT LOGS
+    // ==========================================
     private void displayAuditLogs(List<ActivityLog> logs) {
 
         if (logs.isEmpty()) {
@@ -400,7 +494,7 @@ public class AdminMenu {
         }
 
         System.out.printf(
-                "%-5s | %-8s | %-18s | %-35s | %-20s%n",
+                "%-5s | %-8s | %-20s | %-35s | %-20s%n",
                 "ID",
                 "USER ID",
                 "ACTION TYPE",
@@ -415,12 +509,12 @@ public class AdminMenu {
         for (ActivityLog log : logs) {
 
             System.out.printf(
-                    "%-5s | %-8s | %-18s | %-35s | %-20s%n",
+                    "%-5d | %-8s | %-20s | %-35s | %-20s%n",
                     log.getId(),
                     log.getUserId() == 0
                             ? "SYSTEM"
-                            : log.getUserId(),
-                    truncate(log.getActionType(), 18),
+                            : String.valueOf(log.getUserId()),
+                    truncate(log.getActionType(), 20),
                     truncate(log.getDescription(), 35),
                     truncate(log.getTimestamp(), 20)
             );
@@ -433,7 +527,70 @@ public class AdminMenu {
         System.out.println("Total records: " + logs.size());
     }
 
-    // TRUNCATE LONG TEXT
+    // ==========================================
+    // 11. DISPLAY USER APPROVAL INFORMATION
+    // ==========================================
+    private void displayUsers(List<User> users) {
+
+        if (users.isEmpty()) {
+            System.out.println("No users found.");
+            return;
+        }
+
+        System.out.println("\n========== USER INFORMATION ==========");
+
+        for (User user : users) {
+
+            System.out.println("----------------------------------------");
+            System.out.println("User ID: " + user.id());
+            System.out.println("Full Name: " + safe(user.fullName()));
+            System.out.println("Username: " + safe(user.username()));
+            System.out.println("Role: " + safe(user.role()));
+            System.out.println("Account Status: " + safe(user.accountStatus()));
+
+            System.out.println("\nApproval Information:");
+
+            if (user.approvedBy() == null) {
+
+                if ("SYSTEM_BOOTSTRAP".equalsIgnoreCase(
+                        user.approvalMethod())) {
+
+                    System.out.println("Approved By: SYSTEM");
+                    System.out.println("Approver ID: N/A");
+                } else {
+
+                    System.out.println("Approved By: Not yet approved");
+                    System.out.println("Approver ID: N/A");
+                }
+
+            } else {
+
+                System.out.println(
+                        "Approved By: "
+                                + safe(user.approvedByUsername())
+                );
+
+                System.out.println(
+                        "Approver ID: " + user.approvedBy()
+                );
+            }
+
+            System.out.println(
+                    "Approval Date: " + safe(user.approvedAt())
+            );
+
+            System.out.println(
+                    "Approval Method: " + safe(user.approvalMethod())
+            );
+        }
+
+        System.out.println("----------------------------------------");
+        System.out.println("Total users: " + users.size());
+    }
+
+    // ==========================================
+    // 12. TRUNCATE LONG TEXT
+    // ==========================================
     private String truncate(String value, int maxLength) {
 
         if (value == null) {
@@ -447,7 +604,21 @@ public class AdminMenu {
         return value.substring(0, maxLength - 3) + "...";
     }
 
-    // READ INTEGER INPUT
+    // ==========================================
+    // 13. HANDLE NULL VALUES
+    // ==========================================
+    private String safe(String value) {
+
+        if (value == null || value.isBlank()) {
+            return "N/A";
+        }
+
+        return value;
+    }
+
+    // ==========================================
+    // 14. READ INTEGER INPUT
+    // ==========================================
     private int readIntInput(String prompt) {
 
         while (true) {
@@ -469,7 +640,10 @@ public class AdminMenu {
         }
     }
 
-    // VALIDATE USER ROLE
+    // ==========================================
+    // 15. VALIDATE USER ROLE
+    // ADMIN IS NOT AVAILABLE FOR ASSIGNMENT
+    // ==========================================
     private String readValidRole() {
 
         while (true) {
@@ -478,7 +652,6 @@ public class AdminMenu {
             System.out.println("1. CUSTOMER");
             System.out.println("2. BAKER");
             System.out.println("3. ORDER_CLERK");
-            System.out.println("4. ADMIN");
             System.out.println("Enter 0 to cancel.");
 
             System.out.print("Enter new role: ");
@@ -505,19 +678,17 @@ public class AdminMenu {
                     return "ORDER_CLERK";
                 }
 
-                case "4", "ADMIN" -> {
-                    return "ADMIN";
-                }
-
-                default ->
-                        System.out.println(
-                                "Invalid role. Choose a listed role and try again."
-                        );
+                default -> System.out.println(
+                        "Invalid role. Choose CUSTOMER, BAKER, "
+                                + "ORDER_CLERK, or 0 to cancel."
+                );
             }
         }
     }
 
-    // VALIDATE ACCOUNT STATUS
+    // ==========================================
+    // 16. VALIDATE ACCOUNT STATUS
+    // ==========================================
     private String readValidStatus() {
 
         while (true) {
@@ -547,48 +718,16 @@ public class AdminMenu {
                     return "PENDING";
                 }
 
-                default ->
-                        System.out.println(
-                                "Invalid status. Enter APPROVED, PENDING, or 0."
-                        );
+                default -> System.out.println(
+                        "Invalid status. Enter APPROVED, PENDING, "
+                                + "or 0 to cancel."
+                );
             }
         }
     }
-
-    // DISPLAY USERS
-    private void displayUsers(List<User> users) {
-
-        if (users.isEmpty()) {
-            System.out.println("No users found.");
-            return;
-        }
-
-        System.out.printf(
-                "%-8s %-22s %-18s %-16s %-12s%n",
-                "ID",
-                "FULL NAME",
-                "USERNAME",
-                "ROLE",
-                "STATUS"
-        );
-
-        System.out.println(
-                "--------------------------------------------------------------------------"
-        );
-
-        for (User user : users) {
-
-            System.out.printf(
-                    "%-8d %-22s %-18s %-16s %-12s%n",
-                    user.id(),
-                    user.fullName(),
-                    user.username(),
-                    user.role(),
-                    user.accountStatus()
-            );
-        }
-    }
 }
+
+
 
 
 
